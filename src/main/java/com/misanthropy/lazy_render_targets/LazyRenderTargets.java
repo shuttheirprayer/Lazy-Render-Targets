@@ -1,14 +1,14 @@
 package com.misanthropy.lazy_render_targets;
 
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,11 +20,11 @@ public final class LazyRenderTargets {
     private static final boolean SELF_TEST = Boolean.getBoolean("lazy_render_targets.selftest");
     private static int ticks;
 
-    public LazyRenderTargets() {
-        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
+    public LazyRenderTargets(IEventBus modBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
         if (FMLEnvironment.dist == Dist.CLIENT) {
-            FMLJavaModLoadingContext.get().getModEventBus().addListener(LazyRenderTargets::config);
-            MinecraftForge.EVENT_BUS.addListener(LazyRenderTargets::tick);
+            modBus.addListener(LazyRenderTargets::config);
+            NeoForge.EVENT_BUS.addListener(LazyRenderTargets::tick);
         }
     }
 
@@ -34,10 +34,7 @@ public final class LazyRenderTargets {
         }
     }
 
-    private static void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
+    private static void tick(ClientTickEvent.Post event) {
         LazyTargets.clock = System.nanoTime();
         ticks++;
         if (ticks % 20 == 0) {

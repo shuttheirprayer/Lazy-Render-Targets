@@ -16,34 +16,34 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = RenderTarget.class, remap = false, priority = 2000)
 public abstract class RenderTargetMixin implements LazyTargets.Target {
     @Shadow
-    public int f_83915_;
+    public int width;
     @Shadow
-    public int f_83916_;
+    public int height;
     @Shadow
-    public int f_83917_;
+    public int viewWidth;
     @Shadow
-    public int f_83918_;
-    @Shadow
-    @Final
-    public boolean f_83919_;
-    @Shadow
-    public int f_83920_;
+    public int viewHeight;
     @Shadow
     @Final
-    private float[] f_83921_;
+    public boolean useDepth;
     @Shadow
-    public int f_83922_;
+    public int frameBufferId;
     @Shadow
-    protected int f_83923_;
+    @Final
+    private float[] clearChannels;
+    @Shadow
+    public int filterMode;
+    @Shadow
+    protected int colorTextureId;
 
     @Shadow
-    public abstract void m_83950_(int width, int height, boolean clearError);
+    public abstract void createBuffers(int width, int height, boolean clearError);
 
     @Shadow
-    public abstract void m_83930_();
+    public abstract void destroyBuffers();
 
     @Shadow
-    public abstract void m_83936_(int filterMode);
+    public abstract void setFilterMode(int filterMode);
 
     @Unique
     private byte lrt$kind;
@@ -69,7 +69,7 @@ public abstract class RenderTargetMixin implements LazyTargets.Target {
 
     @Override
     public boolean lrt$allocated() {
-        return lrt$kind == LazyTargets.LAZY && !lrt$virtual && f_83920_ >= 0;
+        return lrt$kind == LazyTargets.LAZY && !lrt$virtual && frameBufferId >= 0;
     }
 
     @Override
@@ -79,7 +79,7 @@ public abstract class RenderTargetMixin implements LazyTargets.Target {
 
     @Override
     public long lrt$bytes() {
-        return (long) f_83915_ * f_83916_ * (f_83919_ ? 12L : 4L);
+        return (long) width * height * (useDepth ? 12L : 4L);
     }
 
     @Override
@@ -87,9 +87,9 @@ public abstract class RenderTargetMixin implements LazyTargets.Target {
         lrt$virtual = false;
         lrt$forcing = true;
         try {
-            m_83950_(f_83915_, f_83916_, lrt$clearError);
+            createBuffers(width, height, lrt$clearError);
             if (lrt$filter != 9728) {
-                m_83936_(lrt$filter);
+                setFilterMode(lrt$filter);
             }
         } finally {
             lrt$forcing = false;
@@ -99,10 +99,10 @@ public abstract class RenderTargetMixin implements LazyTargets.Target {
 
     @Override
     public void lrt$release() {
-        lrt$filter = f_83922_;
+        lrt$filter = filterMode;
         lrt$releasing = true;
         try {
-            m_83930_();
+            destroyBuffers();
         } finally {
             lrt$releasing = false;
         }
@@ -124,7 +124,7 @@ public abstract class RenderTargetMixin implements LazyTargets.Target {
         }
     }
 
-    @Inject(method = "m_83950_", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "createBuffers", at = @At("HEAD"), cancellable = true, remap = false)
     private void lrt$create(int width, int height, boolean clearError, CallbackInfo ci) {
         if (lrt$forcing) {
             return;
@@ -140,85 +140,85 @@ public abstract class RenderTargetMixin implements LazyTargets.Target {
         if (width <= 0 || width > max || height <= 0 || height > max) {
             return;
         }
-        f_83917_ = width;
-        f_83918_ = height;
-        f_83915_ = width;
-        f_83916_ = height;
+        viewWidth = width;
+        viewHeight = height;
+        this.width = width;
+        this.height = height;
         lrt$clearError = clearError;
         lrt$filter = 9728;
-        f_83922_ = 9728;
+        filterMode = 9728;
         lrt$virtual = true;
         LazyTargets.track(this);
         ci.cancel();
     }
 
-    @Inject(method = "m_83930_", at = @At("HEAD"), remap = false)
+    @Inject(method = "destroyBuffers", at = @At("HEAD"), remap = false)
     private void lrt$destroy(CallbackInfo ci) {
         if (!lrt$releasing) {
             lrt$virtual = false;
         }
     }
 
-    @Inject(method = "m_83961_", at = @At("HEAD"), remap = false)
+    @Inject(method = "_bindWrite", at = @At("HEAD"), remap = false)
     private void lrt$bindWrite(boolean setViewport, CallbackInfo ci) {
         lrt$use();
     }
 
-    @Inject(method = "m_83956_", at = @At("HEAD"), remap = false)
+    @Inject(method = "bindRead", at = @At("HEAD"), remap = false)
     private void lrt$bindRead(CallbackInfo ci) {
         lrt$use();
     }
 
-    @Inject(method = "m_83975_", at = @At("HEAD"), remap = false)
+    @Inject(method = "getColorTextureId", at = @At("HEAD"), remap = false)
     private void lrt$color(CallbackInfoReturnable<Integer> cir) {
         lrt$use();
     }
 
-    @Inject(method = "m_83980_", at = @At("HEAD"), remap = false)
+    @Inject(method = "getDepthTextureId", at = @At("HEAD"), remap = false)
     private void lrt$depth(CallbackInfoReturnable<Integer> cir) {
         lrt$use();
     }
 
-    @Inject(method = "m_83971_", at = @At("HEAD"), remap = false)
+    @Inject(method = "_blitToScreen", at = @At("HEAD"), remap = false)
     private void lrt$blit(int width, int height, boolean disableBlend, CallbackInfo ci) {
-        if (lrt$virtual && !disableBlend && f_83921_[3] == 0.0F && RenderSystem.isOnRenderThread()) {
-            f_83923_ = LazyTargets.emptyTexture();
+        if (lrt$virtual && !disableBlend && clearChannels[3] == 0.0F && RenderSystem.isOnRenderThread()) {
+            colorTextureId = LazyTargets.emptyTexture();
             lrt$borrowed = true;
             return;
         }
         lrt$use();
     }
 
-    @Inject(method = "m_83971_", at = @At("RETURN"), remap = false)
+    @Inject(method = "_blitToScreen", at = @At("RETURN"), remap = false)
     private void lrt$blitDone(int width, int height, boolean disableBlend, CallbackInfo ci) {
         if (lrt$borrowed) {
             lrt$borrowed = false;
             if (lrt$virtual) {
-                f_83923_ = -1;
+                colorTextureId = -1;
             }
         }
     }
 
-    @Inject(method = "m_83945_", at = @At("HEAD"), remap = false)
+    @Inject(method = "copyDepthFrom", at = @At("HEAD"), remap = false)
     private void lrt$copyDepth(RenderTarget other, CallbackInfo ci) {
         lrt$use();
         ((LazyTargets.Target) other).lrt$touch();
     }
 
-    @Inject(method = "m_83936_", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "setFilterMode(I)V", at = @At("HEAD"), cancellable = true, remap = false)
     private void lrt$filter(int filterMode, CallbackInfo ci) {
         if (lrt$virtual) {
             lrt$filter = filterMode;
-            f_83922_ = filterMode;
+            this.filterMode = filterMode;
             ci.cancel();
         }
     }
 
-    @Inject(method = "m_83954_", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "clear", at = @At("HEAD"), cancellable = true, remap = false)
     private void lrt$clear(boolean clearError, CallbackInfo ci) {
         if (lrt$virtual && RenderSystem.isOnRenderThread()) {
-            GlStateManager._viewport(0, 0, f_83917_, f_83918_);
-            GlStateManager._clearColor(f_83921_[0], f_83921_[1], f_83921_[2], f_83921_[3]);
+            GlStateManager._viewport(0, 0, viewWidth, viewHeight);
+            GlStateManager._clearColor(clearChannels[0], clearChannels[1], clearChannels[2], clearChannels[3]);
             GlStateManager._glBindFramebuffer(36160, 0);
             ci.cancel();
         }
